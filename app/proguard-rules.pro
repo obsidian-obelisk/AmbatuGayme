@@ -1,0 +1,3 @@
+-keep class com.ambatugayme.tuner.IShellService { *; }
+-keep class com.ambatugayme.tuner.IShellService$* { *; }
+-keep class com.ambatugayme.tuner.shizuku.ShellService { *; }
