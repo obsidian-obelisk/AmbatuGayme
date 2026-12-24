@@ -1,3 +1,8 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -keep class com.ambatugayme.tuner.IShellService { *; }
 -keep class com.ambatugayme.tuner.IShellService$* { *; }
 -keep class com.ambatugayme.tuner.engine.ShellService { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**
