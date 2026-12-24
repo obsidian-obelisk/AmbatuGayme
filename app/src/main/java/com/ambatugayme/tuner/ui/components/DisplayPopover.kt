@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,9 +80,10 @@ fun DisplayPopoverOverlay(
     var sliderVal by remember(telemetry.wmSize) { mutableFloatStateOf(initialStop) }
     var showCustom by remember { mutableStateOf(false) }
     var showDesktop by remember { mutableStateOf(false) }
+    var showSaved by remember { mutableStateOf(false) }
     var wText by remember { mutableStateOf(activeDims.first.toString()) }
     var hText by remember { mutableStateOf(activeDims.second.toString()) }
-    var dpiText by remember { mutableStateOf((telemetry.wmDensity.takeIf { it > 0 } ?: telemetry.physicalDensity).toString()) }
+    var swText by remember { mutableStateOf((telemetry.smallestWidthDp.takeIf { it in 280..900 } ?: 411).toString()) }
     var useDpUnit by remember { mutableStateOf(true) }
     var targetSw by remember { mutableFloatStateOf((telemetry.smallestWidthDp.takeIf { it >= 280 } ?: 411).toFloat()) }
     var targetDpi by remember { mutableFloatStateOf((telemetry.wmDensity.takeIf { it >= 100 } ?: 280).toFloat()) }
@@ -137,29 +139,71 @@ fun DisplayPopoverOverlay(
                     Text(if (showCustom) "Hide Custom" else "Custom")
                 }
                 if (showCustom) {
+                    val cw = wText.toIntOrNull()?.coerceIn(360, 1440) ?: activeDims.first
+                    val ch = hText.toIntOrNull()?.coerceIn(640, 3200) ?: activeDims.second
+                    val csw = swText.toIntOrNull()?.coerceIn(280, 900) ?: 411
+                    val cdpi = computeDensityFromSw(cw, ch, csw)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(wText, { wText = it.filter(Char::isDigit) }, label = { Text("Width") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                         OutlinedTextField(hText, { hText = it.filter(Char::isDigit) }, label = { Text("Height") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(dpiText, { dpiText = it.filter(Char::isDigit) }, label = { Text("DPI") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(swText, { swText = it.filter(Char::isDigit) }, label = { Text("SW (dp)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
-                    Button(
-                        onClick = {
-                            onApplyPreset(
-                                "custom",
-                                wText.toIntOrNull()?.coerceIn(360, 1440) ?: activeDims.first,
-                                hText.toIntOrNull()?.coerceIn(640, 3200) ?: activeDims.second,
-                                dpiText.toIntOrNull()?.coerceIn(100, 640) ?: 280
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Apply Custom (5s Auto-Revert)") }
+                    Button(onClick = { onApplyPreset("custom", cw, ch, cdpi) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Apply ${cw}×${ch} · ${csw}dp (5s Safe)")
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-                Row(modifier = Modifier.fillMaxWidth().clickable { showDesktop = !showDesktop }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.DesktopWindows, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Desktop / Smallest Width", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Icon(if (showDesktop) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).clickable { showDesktop = !showDesktop },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.DesktopWindows, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Desktop / SW", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    Surface(
+                        onClick = { showSaved = !showSaved },
+                        shape = RoundedCornerShape(50),
+                        color = if (showSaved) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (showSaved) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    ) {
+                        Text(
+                            "Saved (${desktopProfiles.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Icon(
+                        if (showDesktop) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        null,
+                        modifier = Modifier.clickable { showDesktop = !showDesktop }
+                    )
+                }
+                if (showSaved) {
+                    if (desktopProfiles.isEmpty()) {
+                        Text("No saved presets yet.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        desktopProfiles.forEach { dp ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).clickable { onApplyDesktopProfile(dp) }) {
+                                    Text(dp.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text("${dp.width}×${dp.height} · ${dp.smallestWidthDp}dp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                FilledTonalButton(onClick = { onApplyDesktopProfile(dp) }) { Text("Apply") }
+                                IconButton(onClick = { onSaveDesktopProfiles(desktopProfiles.filterNot { it.id == dp.id }) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
                 }
                 if (showDesktop) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,19 +239,8 @@ fun DisplayPopoverOverlay(
                             val title = newName.trim().ifBlank { "${activeDims.first}p · ${computedSw}dp" }
                             onSaveDesktopProfiles(desktopProfiles + DesktopProfile(UUID.randomUUID().toString(), title, activeDims.first, activeDims.second, computedSw))
                             newName = ""
+                            showSaved = true
                         }) { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Save") }
-                    }
-                    desktopProfiles.forEach { dp ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).clickable { onApplyDesktopProfile(dp) }) {
-                                Text(dp.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("${dp.width}×${dp.height} · ${dp.smallestWidthDp}dp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            FilledTonalButton(onClick = { onApplyDesktopProfile(dp) }) { Text("Apply") }
-                            IconButton(onClick = { onSaveDesktopProfiles(desktopProfiles.filterNot { it.id == dp.id }) }) {
-                                Icon(Icons.Rounded.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error)
-                            }
-                        }
                     }
                 }
             }
