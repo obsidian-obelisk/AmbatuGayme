@@ -1,4 +1,4 @@
-name: Build AmbatuGayme v2 APK
+name: Build AmbatuGayme APK
 
 on:
   push:
@@ -35,12 +35,12 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build Shrunk Release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AmbatuGayme-v2-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: AmbatuGayme-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
